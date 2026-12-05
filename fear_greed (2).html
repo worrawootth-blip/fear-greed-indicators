@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fear & Greed Index</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--tx:#1d2433;--mu:#6b7488;--bd:#e2e6ee;--ac:#2f5bea}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:'Noto Sans Thai',system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:1.5rem;margin:0}
+.sub{color:var(--mu);font-size:.85rem}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:.85rem;border:1px solid var(--bd);background:#fff;color:var(--tx);padding:7px 13px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--ac);color:var(--ac)}
+button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+button.pri:hover{color:#fff;opacity:.9}
+select{font:inherit;font-size:.85rem;padding:6px 8px;border-radius:8px;border:1px solid var(--bd)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:16px}
+.card h2{font-size:1.05rem;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.grid .card{margin:0}
+.top{display:grid;grid-template-columns:minmax(300px,1fr) 1.3fr;gap:16px;margin-bottom:16px}
+@media(max-width:760px){.top{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+.ch{position:relative;height:260px}
+.big{text-align:center;font-size:.95rem}
+.big b{font-size:2.6rem;display:block;line-height:1.1}
+.tag{display:inline-block;color:#fff;padding:2px 12px;border-radius:99px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{padding:7px 9px;border-bottom:1px solid var(--bd);text-align:left}
+th{background:#f7f8fb;font-weight:600}
+.tw{overflow-x:auto}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:.82rem}
+.tools label{display:flex;align-items:center;gap:5px;cursor:pointer}
+#st{font-size:.8rem;color:var(--mu)}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.warn{background:#fff4e0;border:1px solid #f0c27a;color:#7a4b00;padding:8px 12px;border-radius:8px;font-size:.85rem;margin-bottom:12px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1 id="h1" data-i="title"></h1><div class="sub" id="hs" data-i="sub"></div></div>
+  <div class="bar">
+    <button class="pri" id="bRef" onclick="refreshCur()"></button>
+    <label class="sub" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="auto" onchange="setAuto()"><span data-i="auto"></span></label>
+    <button id="bLang" onclick="toggleLang()"></button>
+  </div>
+</header>
+<div class="bar" style="margin-bottom:12px"><button id="tFG" onclick="view('fg')"></button><button id="tB" onclick="view('b')"></button><button id="tV" onclick="view('vix')"></button><button id="tG" onclick="view('gepu')"></button><button id="tS" onclick="view('sahm')"></button></div>
+<div id="vFG">
+<div class="warn" id="warn"></div>
+<div id="st"></div>
+
+<div class="top">
+  <div class="card">
+    <h2 data-i="gauge"></h2>
+    <div class="ch" style="height:230px"><canvas id="gauge"></canvas></div>
+    <div class="tools"><label><input type="checkbox" onchange="tog('gauge',this.checked)"><span data-i="nums"></span></label><button onclick="png('gauge')" data-i="png"></button></div>
+  </div>
+  <div class="card">
+    <h2 data-i="now"></h2>
+    <div class="big"><b id="nowV"></b><span class="tag" id="nowC"></span></div>
+    <p id="nowD" style="margin:12px 0 0"></p>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">
+    <h2 data-i="tbl"></h2>
+    <div class="bar">
+      <span class="sub" data-i="range"></span>
+      <select id="rng" onchange="range=+this.value;render()"><option value="30">30</option><option value="90" selected>90</option><option value="180">180</option><option value="365">365</option></select>
+      <button class="pri" onclick="xl()" data-i="xl"></button>
+    </div>
+  </div>
+  <div class="tw"><table id="tStat"></table></div>
+  <h2 style="margin-top:18px" data-i="desc"></h2>
+  <div class="tw"><table id="tDesc"></table></div>
+</div>
+
+<div class="grid" id="charts"></div>
+<p class="sub" style="margin-top:18px" data-i="src"></p>
+</div>
+<div id="vB" style="display:none">
+<div class="warn" id="bWarn"></div><div id="bSt" class="sub"></div>
+<div class="top">
+  <div class="card"><h2 data-i="gauge"></h2><div class="ch" style="height:230px"><canvas id="b_gauge"></canvas></div>
+  <div class="tools"><label><input type="checkbox" onchange="tog('b_gauge',this.checked)"><span data-i="nums"></span></label><button onclick="png('b_gauge')" data-i="png"></button></div></div>
+  <div class="card"><h2 data-i="now"></h2><div class="big"><b id="bV"></b><span class="tag" id="bC"></span></div><p id="bD" style="margin:12px 0 0"></p></div>
+</div>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">
+    <h2 data-i="tbl"></h2>
+    <div class="bar"><span class="sub" data-i="rangeY"></span>
+      <select id="bRng" onchange="bRange=+this.value;render()"><option value="5">5</option><option value="10">10</option><option value="20" selected>20</option><option value="30">30</option></select>
+      <button class="pri" onclick="xlB()" data-i="xl"></button></div>
+  </div>
+  <div class="tw"><table id="bStat"></table></div>
+  <h2 style="margin-top:18px" data-i="desc"></h2>
+  <div class="tw"><table id="bDesc"></table></div>
+</div>
+<div class="grid" id="bCharts"></div>
+<p class="sub" style="margin-top:18px" data-i="bsrc"></p>
+</div>
+</div>
+
+<script>
+const API='https://api.alternative.me/fng/?limit=365&format=json';
+const C=[{k:'xf',max:24,lo:0,col:'#c0392b'},{k:'f',max:46,lo:25,col:'#e67e22'},{k:'n',max:54,lo:47,col:'#f1c40f'},{k:'g',max:75,lo:55,col:'#7cb342'},{k:'xg',max:100,lo:76,col:'#2e7d32'}];
+const T={
+th:{title:'ดัชนีความกลัวและความโลภ (Fear & Greed)',sub:'ดัชนีอารมณ์ตลาดคริปโตเคอร์เรนซี 0 = กลัวสุดขีด, 100 = โลภสุดขีด',refresh:'🔄 อัปเดตข้อมูล Real Time',auto:'อัปเดตอัตโนมัติทุก 60 วินาที',lang:'English',
+gauge:'มาตรวัดปัจจุบัน',now:'ค่าล่าสุด',tbl:'ตารางค่าสถิติ',range:'ช่วงข้อมูล (วัน)',xl:'📥 บันทึกเป็น Excel',desc:'คำอธิบายระดับดัชนี',nums:'แสดงตัวเลข',png:'⬇ PNG',
+src:'แหล่งข้อมูล: alternative.me Fear & Greed Index (คริปโต) — เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน',
+metric:'รายการ',value:'ค่า',level:'ระดับ',range2:'ช่วงคะแนน',meaning:'ความหมาย',
+today:'วันนี้',yest:'เมื่อวาน',w1:'7 วันก่อน',m1:'30 วันก่อน',avg:'ค่าเฉลี่ย',med:'มัธยฐาน',sd:'ส่วนเบี่ยงเบนมาตรฐาน',max:'สูงสุด',min:'ต่ำสุด',
+ch1:'แนวโน้มย้อนหลัง (เส้น)',ch2:'30 วันล่าสุด (แท่ง)',ch3:'สัดส่วนระดับดัชนี (โดนัท)',ch4:'ค่าเฉลี่ยรายเดือน (แท่งนอน)',cnt:'จำนวนวัน',
+upd:'อัปเดตล่าสุด',loading:'กำลังโหลดข้อมูล...',demo:'⚠ ไม่สามารถเชื่อมต่อ API ได้ (ต้องเปิดไฟล์นี้ขณะต่ออินเทอร์เน็ต) จึงแสดงข้อมูลตัวอย่างแทน',date:'วันที่',val:'ค่าดัชนี',sheet1:'ข้อมูล',sheet2:'สถิติ',
+tabS:'Sahm Rule',stitle:'Real-time Sahm Rule Recession Indicator',ssub:'ผลต่างระหว่างค่าเฉลี่ย 3 เดือนของอัตราว่างงานสหรัฐฯ กับค่าต่ำสุดของค่าเฉลี่ยนั้นในรอบ 12 เดือนก่อนหน้า (จุดเปอร์เซ็นต์) ถ้าถึง 0.50 ขึ้นไปถือเป็นสัญญาณถดถอย',
+ssrc:'แหล่งข้อมูล: FRED SAHMREALTIME (Federal Reserve Bank of St. Louis คำนวณจากข้อมูลอัตราว่างงานของ BLS) รายเดือน เกณฑ์ 0.50 เป็นเกณฑ์ของกฎ ส่วนเกณฑ์ระดับอื่นเป็นค่าโดยประมาณ ไม่ใช่คำแนะนำการลงทุน',
+s1:'ต่ำ',s2:'เริ่มขยับ',s3:'เฝ้าระวัง',s4:'สัญญาณถดถอย',s5:'ถดถอยรุนแรง',
+ds1:'อัตราว่างงานใกล้ระดับต่ำสุดในรอบปี ตลาดแรงงานแข็งแรง ยังไม่มีสัญญาณถดถอย',ds2:'อัตราว่างงานเริ่มสูงขึ้นเล็กน้อย ยังอยู่ในระดับที่พบได้ปกติ',ds3:'อัตราว่างงานเพิ่มขึ้นชัดเจนและเข้าใกล้เกณฑ์สัญญาณ ควรติดตามใกล้ชิด',ds4:'ถึงเกณฑ์ 0.50 จุดตามกฎของ Claudia Sahm ในอดีตสัญญาณนี้มักตรงกับช่วงเริ่มต้นของภาวะถดถอยในสหรัฐฯ',ds5:'ตลาดแรงงานแย่ลงอย่างรวดเร็ว พบในภาวะถดถอยลึก เช่นปี 2008–2009 และ 2020',
+tabV:'VIX Index',tabG:'GEPU',vtitle:'VIX Index (ดัชนีความกลัวของตลาดหุ้น)',vsub:'ความผันผวนที่นักลงทุนคาดการณ์ของ S&P 500 ใน 30 วันข้างหน้า (CBOE) ยิ่งสูงยิ่งสะท้อนความกลัว',
+gtitle:'GEPU (ดัชนีความไม่แน่นอนด้านนโยบายเศรษฐกิจโลก)',gsub:'Global Economic Policy Uncertainty คำนวณจากข่าวและข้อมูลนโยบายของหลายประเทศ ยิ่งสูงยิ่งไม่แน่นอน',
+vsrc:'แหล่งข้อมูล: CBOE VIX (VIXCLS) ผ่าน FRED รายวัน เกณฑ์แบ่งระดับเป็นค่าโดยประมาณ ไม่ใช่คำแนะนำการลงทุน',
+gsrc:'แหล่งข้อมูล: Baker, Bloom & Davis, Global Economic Policy Uncertainty Index (GEPUCURRENT) ผ่าน FRED รายเดือน เกณฑ์แบ่งระดับเป็นค่าโดยประมาณ ไม่ใช่คำแนะนำการลงทุน',
+demo2:'⚠ ดึงข้อมูลจาก FRED ไม่ได้ จึงแสดงข้อมูลตัวอย่าง (ไม่ใช่ค่าจริง)',ch2g:'ค่าล่าสุด (แท่ง)',
+v1:'ต่ำมาก',v2:'ปกติ',v3:'เริ่มกังวล',v4:'หวาดกลัว',v5:'ตื่นตระหนก',
+dv1:'ตลาดนิ่งมาก นักลงทุนชะล่าใจ บางครั้งเป็นสัญญาณว่าระวังความเสี่ยงน้อยเกินไป',dv2:'ความผันผวนอยู่ในระดับปกติ ตลาดค่อนข้างสงบ',dv3:'นักลงทุนเริ่มกังวล ความผันผวนสูงกว่าปกติ',dv4:'ตลาดหวาดกลัวชัดเจน มักเกิดช่วงวิกฤตหรือแรงขายหนัก',dv5:'ตื่นตระหนกสุดขีด เช่นช่วงวิกฤตการเงินปี 2008 และโควิด-19 ปี 2020',
+g1:'ต่ำ',g2:'ปานกลาง',g3:'สูงขึ้น',g4:'สูงมาก',g5:'สูงสุดขีด',
+dg1:'ความไม่แน่นอนด้านนโยบายต่ำ ธุรกิจคาดการณ์ทิศทางนโยบายได้ค่อนข้างง่าย',dg2:'ความไม่แน่นอนระดับปานกลาง ใกล้ค่าฐานในอดีต',dg3:'ความไม่แน่นอนสูงขึ้น ภาคธุรกิจอาจชะลอการลงทุนและการจ้างงาน',dg4:'ความไม่แน่นอนสูงมาก มักสัมพันธ์กับเหตุการณ์ใหญ่ เช่น สงครามการค้า เบร็กซิท หรือโควิด-19',dg5:'ความไม่แน่นอนสูงสุดขีด นโยบายคาดการณ์ยากมาก ตลาดและเศรษฐกิจมีความเสี่ยงสูง',
+tabFG:'ดัชนี Fear & Greed',tabB:'Warren Buffett Indicator',btitle:'Warren Buffett Indicator (มูลค่าตลาดหุ้น ÷ GDP)',bsub:'ตัวชี้วัดมูลค่าตลาดหุ้นสหรัฐฯ เทียบขนาดเศรษฐกิจ ที่ Warren Buffett ชื่นชอบ',rangeY:'ช่วงข้อมูล (ปี)',
+bsrc:'แหล่งข้อมูล: Federal Reserve Z.1 (มูลค่าหุ้นที่จดทะเบียนในสหรัฐฯ) ÷ GDP ของ BEA ผ่าน FRED เป็นข้อมูลรายไตรมาส ค่าอาจต่างจากเว็บอื่นตามวิธีคำนวณ เกณฑ์แบ่งระดับเป็นค่าโดยประมาณ ไม่ใช่คำแนะนำการลงทุน',
+bdemo:'⚠ ดึงข้อมูลจาก FRED ไม่ได้ จึงแสดงข้อมูลตัวอย่างโดยประมาณ (ไม่ใช่ค่าจริง)',lastQ:'ไตรมาสล่าสุด',q1:'1 ไตรมาสก่อน',y1:'1 ปีก่อน',y5:'5 ปีก่อน',y10:'10 ปีก่อน',pct:'เปอร์เซ็นไทล์ในประวัติศาสตร์',dev:'สูงกว่าค่าเฉลี่ยทั้งประวัติ (จุด)',
+bch2:'16 ไตรมาสล่าสุด (แท่ง)',bch4:'ค่าเฉลี่ยรายปี (แท่งนอน)',bch5:'มูลค่าตลาดหุ้น vs GDP (เส้นคู่)',mcap:'มูลค่าตลาดหุ้น (ล้านล้านดอลลาร์)',gdp:'GDP (ล้านล้านดอลลาร์)',sheet3:'ระดับ',
+b1:'ถูกมาก',b2:'ค่อนข้างถูก',b3:'สมเหตุสมผล',b4:'ค่อนข้างแพง',b5:'แพงมาก',
+db1:'ตลาดหุ้นถูกกว่าเศรษฐกิจมาก มักพบหลังวิกฤต เป็นโซนที่นักลงทุนระยะยาวสนใจ',db2:'มูลค่าต่ำกว่าค่าเฉลี่ยระยะยาว ตลาดค่อนข้างถูก',db3:'มูลค่าสมเหตุสมผลเมื่อเทียบกับขนาดเศรษฐกิจ',db4:'ราคาหุ้นโตเร็วกว่าเศรษฐกิจ ตลาดเริ่มแพง ควรระวังความเสี่ยง',db5:'มูลค่าสูงเกินเศรษฐกิจมาก (เช่นช่วงฟองสบู่ดอทคอม) ผลตอบแทนในอนาคตมักต่ำลงและเสี่ยงปรับฐาน',
+xf:'กลัวสุดขีด',f:'กลัว',n:'เป็นกลาง',g:'โลภ',xg:'โลภสุดขีด',
+dxf:'นักลงทุนตื่นตระหนกอย่างหนัก ราคามักถูกขายทิ้งเกินพื้นฐาน อาจเป็นโอกาสสำหรับผู้ที่มองระยะยาว',
+df:'ตลาดมีความกังวล นักลงทุนระมัดระวังและเทขายมากขึ้น',
+dn:'ตลาดสมดุล ไม่มีอารมณ์ฝั่งใดเด่นชัด',
+dg:'นักลงทุนมั่นใจและกล้าเสี่ยง ราคามีแรงซื้อหนุน ควรระวังการไล่ราคา',
+dxg:'ตลาดร้อนแรงเกินไป มีความเสี่ยงที่ราคาจะปรับฐานได้ง่าย'},
+en:{title:'Fear & Greed Index',sub:'Crypto market sentiment index. 0 = Extreme Fear, 100 = Extreme Greed',refresh:'🔄 Update in Real Time',auto:'Auto-refresh every 60s',lang:'ภาษาไทย',
+gauge:'Current gauge',now:'Latest value',tbl:'Statistics table',range:'Data range (days)',xl:'📥 Save as Excel',desc:'Index level descriptions',nums:'Show numbers',png:'⬇ PNG',
+src:'Source: alternative.me Fear & Greed Index (crypto). For education only, not investment advice.',
+metric:'Metric',value:'Value',level:'Level',range2:'Score range',meaning:'Meaning',
+today:'Today',yest:'Yesterday',w1:'7 days ago',m1:'30 days ago',avg:'Mean',med:'Median',sd:'Std. deviation',max:'Maximum',min:'Minimum',
+ch1:'Historical trend (line)',ch2:'Last 30 days (bar)',ch3:'Level distribution (doughnut)',ch4:'Monthly average (horizontal bar)',cnt:'Days',
+upd:'Last updated',loading:'Loading data...',demo:'⚠ Could not reach the API (open this file with an internet connection). Showing sample data instead.',date:'Date',val:'Index',sheet1:'Data',sheet2:'Stats',
+tabS:'Sahm Rule',stitle:'Real-time Sahm Rule Recession Indicator',ssub:'Gap between the 3-month average US unemployment rate and its lowest 3-month average over the prior 12 months (percentage points). A reading of 0.50 or more signals a recession',
+ssrc:'Source: FRED SAHMREALTIME (Federal Reserve Bank of St. Louis, built from BLS unemployment data), monthly. The 0.50 line is the rule itself; other level thresholds are approximate. Not investment advice.',
+s1:'Low',s2:'Edging up',s3:'Watch',s4:'Recession signal',s5:'Deep recession',
+ds1:'Unemployment is near its 12-month low. The labor market is strong with no recession signal.',ds2:'Unemployment is edging up slightly, still within a normal range.',ds3:'Unemployment is clearly rising and approaching the trigger. Monitor closely.',ds4:'The 0.50-point trigger of Claudia Sahm\'s rule has been reached. Historically this has coincided with the start of US recessions.',ds5:'The labor market is deteriorating fast, as in deep recessions such as 2008–2009 and 2020.',
+tabV:'VIX Index',tabG:'GEPU',vtitle:'VIX Index (Stock Market Fear Gauge)',vsub:'Expected 30-day volatility of the S&P 500 (CBOE). The higher it is, the more fear in the market',
+gtitle:'GEPU (Global Economic Policy Uncertainty Index)',gsub:'Built from news coverage and policy data across many countries. The higher it is, the more uncertain policy is',
+vsrc:'Source: CBOE VIX (VIXCLS) via FRED, daily. Level thresholds are approximate. Not investment advice.',
+gsrc:'Source: Baker, Bloom & Davis, Global Economic Policy Uncertainty Index (GEPUCURRENT) via FRED, monthly. Level thresholds are approximate. Not investment advice.',
+demo2:'⚠ Could not fetch data from FRED. Showing sample data (not real values).',ch2g:'Latest values (bar)',
+v1:'Very low',v2:'Normal',v3:'Worried',v4:'Fearful',v5:'Panic',
+dv1:'The market is very calm and investors are complacent, which can mean too little caution.',dv2:'Volatility is at a normal level and the market is fairly calm.',dv3:'Investors are getting worried, with volatility above normal.',dv4:'Clear fear in the market, typical of crises or heavy selling.',dv5:'Extreme panic, as in the 2008 financial crisis and the 2020 COVID-19 crash.',
+g1:'Low',g2:'Moderate',g3:'Elevated',g4:'Very high',g5:'Extreme',
+dg1:'Policy uncertainty is low and businesses can predict policy direction fairly easily.',dg2:'Moderate uncertainty, close to the historical baseline.',dg3:'Uncertainty is rising, and firms may slow investment and hiring.',dg4:'Very high uncertainty, usually tied to major events such as trade wars, Brexit or COVID-19.',dg5:'Extreme uncertainty. Policy is very hard to predict and risks to markets and the economy are high.',
+tabFG:'Fear & Greed Index',tabB:'Warren Buffett Indicator',btitle:'Warren Buffett Indicator (Market Cap ÷ GDP)',bsub:'US stock market value relative to the size of the economy, a gauge Warren Buffett favors',rangeY:'Data range (years)',
+bsrc:'Source: Federal Reserve Z.1 (US publicly traded equities) ÷ BEA GDP via FRED. Quarterly data; levels differ from other sites depending on the method. Level thresholds are approximate. Not investment advice.',
+bdemo:'⚠ Could not fetch data from FRED. Showing approximate sample data (not real values).',lastQ:'Latest quarter',q1:'1 quarter ago',y1:'1 year ago',y5:'5 years ago',y10:'10 years ago',pct:'Historical percentile',dev:'Above full-history mean (pts)',
+bch2:'Last 16 quarters (bar)',bch4:'Yearly average (horizontal bar)',bch5:'Market value vs GDP (dual line)',mcap:'Market value ($ trillion)',gdp:'GDP ($ trillion)',sheet3:'Levels',
+b1:'Very cheap',b2:'Cheap',b3:'Fair',b4:'Expensive',b5:'Very expensive',
+db1:'Stocks are far cheaper than the economy. Often seen after crises; long-term investors take interest.',db2:'Valuation is below the long-run average; the market is fairly cheap.',db3:'Valuation is reasonable relative to the size of the economy.',db4:'Stock prices are outgrowing the economy. The market is getting pricey, so watch the risk.',db5:'Valuation far exceeds the economy (as in the dot-com bubble). Future returns tend to be lower with pullback risk.',
+xf:'Extreme Fear',f:'Fear',n:'Neutral',g:'Greed',xg:'Extreme Greed',
+dxf:'Investors are panicking and selling heavily. Prices may be oversold, which can interest long-term buyers.',
+df:'Investors are worried and cautious, with growing selling pressure.',
+dn:'The market is balanced with no dominant emotion.',
+dg:'Investors are confident and risk-seeking. Buying pressure is strong, but beware of chasing prices.',
+dxg:'The market looks overheated, raising the risk of a pullback.'}};
+let V='fg',bd=[],bRange=20,bDemo=false,L='th',data=[],range=90,demo=false,timer,charts={},nums={};
+const tr=k=>T[L][k];
+const cls=v=>C.find(c=>v<=c.max);
+const fd=(t,o)=>new Date(t).toLocaleDateString(L==='th'?'th-TH':'en-GB',Object.assign({timeZone:'UTC',day:'2-digit',month:'short',year:'numeric'},o||{}));
+
+Chart.register({id:'bg',beforeDraw(c){const x=c.ctx;x.save();x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.restore()}},
+{id:'nums',afterDatasetsDraw(c,a,o){if(!o||c.config.type==='doughnut'&&/gauge$/.test(c.canvas.id))return;const x=c.ctx,t=c.config.type,h=c.options.indexAxis==='y';
+ c.data.datasets.forEach((ds,i)=>{if(ds.noNum)return;const m=c.getDatasetMeta(i),st=t==='line'?Math.ceil(m.data.length/14):1;
+  m.data.forEach((el,j)=>{if(j%st||!ds.data[j])return;const p=el.tooltipPosition();x.save();x.font='bold 11px sans-serif';
+   x.fillStyle=t==='doughnut'?'#fff':'#222';x.textAlign=h?'left':'center';
+   x.fillText(Math.round(ds.data[j]*10)/10,p.x+(h?6:0),p.y+(t==='doughnut'?4:h?4:-8));x.restore()})})}});
+
+const gaugePlugin={id:'gaugeP',afterDraw(c){const m=c.getDatasetMeta(0).data[0],x=c.ctx,v=c.options.gv||0,mx=c.options.gmax||100;
+ const a=Math.PI+Math.PI*Math.min(v,mx)/mx,r=m.outerRadius-4;x.save();x.strokeStyle='#222';x.lineWidth=3;x.beginPath();x.moveTo(m.x,m.y);x.lineTo(m.x+Math.cos(a)*r,m.y+Math.sin(a)*r);x.stroke();
+ x.fillStyle='#222';x.beginPath();x.arc(m.x,m.y,7,0,7);x.fill();x.textAlign='center';x.font='bold 28px sans-serif';x.fillText(v+(c.options.gsuf||''),m.x,m.y+36);
+ if(c.options.plugins.nums){x.font='11px sans-serif';(c.options.ticks||[]).forEach(n=>{const b=Math.PI+Math.PI*n/mx,rr=m.outerRadius+12;x.fillText(n,m.x+Math.cos(b)*rr,m.y+Math.sin(b)*rr+4)})}x.restore()}};
+
+function mk(id,cfg,box){if(!document.getElementById(id))box.insertAdjacentHTML('beforeend',`<div class="card"><h2 id="h_${id}"></h2><div class="ch"><canvas id="${id}"></canvas></div><div class="tools"><label><input type="checkbox" ${nums[id]?'checked':''} onchange="tog('${id}',this.checked)"><span data-i="nums">${tr('nums')}</span></label><button onclick="png('${id}')" data-i="png">${tr('png')}</button></div></div>`);
+ if(charts[id])charts[id].destroy();cfg.options=Object.assign({responsive:true,maintainAspectRatio:false},cfg.options);
+ cfg.options.plugins=Object.assign({legend:{display:false},nums:!!nums[id]},cfg.options.plugins);charts[id]=new Chart(document.getElementById(id),cfg)}
+function tog(id,on){nums[id]=on;charts[id].options.plugins.nums=on;charts[id].update()}
+function png(id){const a=document.createElement('a');a.href=charts[id].toBase64Image('image/png',1);a.download=id+'_fear_greed.png';a.click()}
+
+function stats(){const s=data.slice(-range),v=s.map(d=>d.v),n=v.length,mean=v.reduce((a,b)=>a+b,0)/n,so=[...v].sort((a,b)=>a-b);
+ const med=n%2?so[(n-1)/2]:(so[n/2-1]+so[n/2])/2,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/n);
+ const mx=s.reduce((a,b)=>b.v>=a.v?b:a),mn=s.reduce((a,b)=>b.v<a.v?b:a),g=i=>data[data.length-1-i];
+ const row=(k,d)=>d?[tr(k),d.v+' ('+tr(cls(d.v).k)+') — '+fd(d.t)]:[tr(k),'-'];
+ return [row('today',g(0)),row('yest',g(1)),row('w1',g(7)),row('m1',g(30)),[tr('avg'),mean.toFixed(2)],[tr('med'),med],[tr('sd'),sd.toFixed(2)],[tr('max'),mx.v+' — '+fd(mx.t)],[tr('min'),mn.v+' — '+fd(mn.t)]]}
+
+function render(){
+ const TT={fg:['title','sub'],b:['btitle','bsub'],vix:['vtitle','vsub'],gepu:['gtitle','gsub'],sahm:['stitle','ssub']};h1.dataset.i=TT[V][0];hs.dataset.i=TT[V][1];
+ document.documentElement.lang=L;document.querySelectorAll('[data-i]').forEach(e=>e.textContent=tr(e.dataset.i));
+ bRef.textContent=tr('refresh');bLang.textContent=tr('lang');tFG.textContent=tr('tabFG');tB.textContent=tr('tabB');tV.textContent=tr('tabV');tG.textContent=tr('tabG');tS.textContent=tr('tabS');[['fg',tFG],['b',tB],['vix',tV],['gepu',tG],['sahm',tS]].forEach(a=>a[1].classList.toggle('on',V===a[0]));vFG.style.display=V==='fg'?'':'none';vB.style.display=V==='b'?'':'none';for(const k in CF)$('v_'+k).style.display=V===k?'':'none';if(V==='b'){renderB();return}if(CF[V]){renderGen(V);return}
+ const w=document.getElementById('warn');w.style.display=demo?'block':'none';w.textContent=tr('demo');
+ if(!data.length)return;const last=data[data.length-1],c=cls(last.v);
+ nowV.textContent=last.v;nowC.textContent=tr(c.k);nowC.style.background=c.col;nowD.textContent=tr('d'+c.k);
+ st.textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(demo?' (demo)':'');
+ tStat.innerHTML=`<tr><th>${tr('metric')}</th><th>${tr('value')}</th></tr>`+stats().map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+ tDesc.innerHTML=`<tr><th>${tr('level')}</th><th>${tr('range2')}</th><th>${tr('meaning')}</th></tr>`+C.map(x=>`<tr><td><span class="dot" style="background:${x.col}"></span>${tr(x.k)}</td><td>${x.lo}–${x.max}</td><td>${tr('d'+x.k)}</td></tr>`).join('');
+ const s=data.slice(-range),box=document.getElementById('charts');
+ mk('gauge',{type:'doughnut',data:{labels:C.map(x=>tr(x.k)),datasets:[{data:[25,22,8,21,24],backgroundColor:C.map(x=>x.col),borderWidth:2}]},plugins:[gaugePlugin],
+  options:{gv:last.v,gmax:100,ticks:[0,25,47,55,76,100],rotation:-90,circumference:180,cutout:'62%',layout:{padding:{bottom:44,top:14}},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12}},tooltip:{enabled:false}}}},box);
+ mk('line',{type:'line',data:{labels:s.map(d=>fd(d.t,{year:undefined})),datasets:[{label:tr('val'),data:s.map(d=>d.v),borderColor:'#2f5bea',backgroundColor:'rgba(47,91,234,.12)',fill:true,tension:.3,pointRadius:s.length>100?0:2,pointBackgroundColor:s.map(d=>cls(d.v).col)}]},
+  options:{scales:{y:{min:0,max:100},x:{ticks:{maxTicksLimit:8}}}}},box);
+ const l30=data.slice(-30);
+ mk('bar',{type:'bar',data:{labels:l30.map(d=>fd(d.t,{year:undefined})),datasets:[{label:tr('val'),data:l30.map(d=>d.v),backgroundColor:l30.map(d=>cls(d.v).col)}]},options:{scales:{y:{min:0,max:100},x:{ticks:{maxTicksLimit:10}}}}},box);
+ const cnt=C.map(x=>s.filter(d=>cls(d.v)===x).length);
+ mk('pie',{type:'doughnut',data:{labels:C.map(x=>tr(x.k)),datasets:[{label:tr('cnt'),data:cnt,backgroundColor:C.map(x=>x.col)}]},options:{plugins:{legend:{display:true,position:'bottom'}}}},box);
+ const mo={};data.forEach(d=>{const k=new Date(d.t).toISOString().slice(0,7);(mo[k]=mo[k]||[]).push(d.v)});
+ const ks=Object.keys(mo).slice(-12),av=ks.map(k=>+(mo[k].reduce((a,b)=>a+b,0)/mo[k].length).toFixed(1));
+ mk('month',{type:'bar',data:{labels:ks.map(k=>fd(k+'-01',{day:undefined})),datasets:[{label:tr('avg'),data:av,backgroundColor:av.map(v=>cls(v).col)}]},options:{indexAxis:'y',scales:{x:{min:0,max:100}},layout:{padding:{right:24}}}},box);
+ ['line','bar','pie','month'].forEach((id,i)=>document.getElementById('h_'+id).textContent=tr('ch'+(i+1)));
+ document.querySelectorAll('[data-i]').forEach(e=>e.textContent=tr(e.dataset.i));
+}
+async function load(){st.textContent=tr('loading');
+ try{const r=await fetch(API,{cache:'no-store'});const j=await r.json();data=j.data.map(d=>({t:+d.timestamp*1000,v:+d.value})).sort((a,b)=>a.t-b.t);demo=false}
+ catch(e){demo=true;let v=50,t=Date.now()-364*864e5;data=[];for(let i=0;i<365;i++){v=Math.max(5,Math.min(95,v+(Math.random()-.5)*10));data.push({t:t+i*864e5,v:Math.round(v)})}}
+ render()}
+function setAuto(){clearInterval(timer);if(auto.checked)timer=setInterval(refreshCur,60000)}
+const BC=[{k:'b1',max:60,lo:0,col:'#2e7d32'},{k:'b2',max:90,lo:60,col:'#7cb342'},{k:'b3',max:120,lo:90,col:'#f1c40f'},{k:'b4',max:160,lo:120,col:'#e67e22'},{k:'b5',max:1e9,lo:160,col:'#c0392b'}];
+const bcls=v=>BC.find(c=>v<c.max),brg=x=>x.max>1e8?x.lo+'+':x.lo+'–'+x.max,fq=t=>{const d=new Date(t);return d.getUTCFullYear()+' Q'+(Math.floor(d.getUTCMonth()/3)+1)},f1=v=>v.toFixed(1)+'%';
+async function csv(id){const u='https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id+'&cosd=1995-01-01';let t;
+ try{t=await(await fetch(u,{cache:'no-store'})).text()}catch(e){t=await(await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(u))).text()}
+ const m={};t.trim().split('\n').slice(1).forEach(l=>{const[a,b]=l.split(',');if(b&&b.trim()!=='.'&&!isNaN(+b))m[a.trim()]=+b});return m}
+async function loadB(){bSt.textContent=tr('loading');
+ try{const[e,g]=await Promise.all([csv('BOGZ1LM883164115Q'),csv('GDP')]);
+  bd=Object.keys(e).filter(k=>g[k]).sort().map(k=>({t:Date.parse(k),v:e[k]/1000/g[k]*100,eq:e[k]/1e6,gdp:g[k]/1e3}));if(bd.length<8)throw 0;bDemo=false}
+ catch(x){bDemo=true;bd=[];const A={1996:105,1997:118,1998:130,1999:150,2000:150,2001:125,2002:95,2003:120,2004:125,2005:125,2006:130,2007:125,2008:75,2009:105,2010:115,2011:105,2012:120,2013:145,2014:150,2015:145,2016:155,2017:175,2018:155,2019:180,2020:205,2021:209,2022:165,2023:182,2024:210,2025:229,2026:238};
+  for(let y=1997;y<=2026;y++)for(let q=0;q<(y===2026?2:4);q++){const v=A[y-1]+(A[y]-A[y-1])*(q+1)/4,t=Date.UTC(y,q*3,1),gdp=7.7*Math.pow(32.6/7.7,(y+q/4-1997)/29.5);bd.push({t,v,eq:v*gdp/100,gdp})}}
+ render()}
+function bStats(){const s=bd.slice(-bRange*4),v=s.map(d=>d.v),n=v.length,all=bd.map(d=>d.v),mean=v.reduce((a,b)=>a+b,0)/n,so=[...v].sort((a,b)=>a-b),
+ med=n%2?so[(n-1)/2]:(so[n/2-1]+so[n/2])/2,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/n),mx=s.reduce((a,b)=>b.v>=a.v?b:a),mn=s.reduce((a,b)=>b.v<a.v?b:a),
+ g=i=>bd[bd.length-1-i],row=(k,d)=>d?[tr(k),f1(d.v)+' ('+tr(bcls(d.v).k)+') — '+fq(d.t)]:[tr(k),'-'],cur=g(0).v,am=all.reduce((a,b)=>a+b,0)/all.length;
+ return [row('lastQ',g(0)),row('q1',g(1)),row('y1',g(4)),row('y5',g(20)),row('y10',g(40)),[tr('avg'),f1(mean)],[tr('med'),f1(med)],[tr('sd'),sd.toFixed(2)],[tr('max'),f1(mx.v)+' — '+fq(mx.t)],[tr('min'),f1(mn.v)+' — '+fq(mn.t)],
+ [tr('pct'),(all.filter(x=>x<=cur).length/all.length*100).toFixed(0)+'%'],[tr('dev'),(cur-am).toFixed(1)]]}
+function renderB(){bWarn.style.display=bDemo?'block':'none';bWarn.textContent=tr('bdemo');if(!bd.length)return;
+ const last=bd[bd.length-1],c=bcls(last.v),s=bd.slice(-bRange*4),box=document.getElementById('bCharts'),pc={callback:v=>v+'%'};
+ bV.textContent=f1(last.v);bC.textContent=tr(c.k);bC.style.background=c.col;bD.textContent=tr('d'+c.k)+' ('+fq(last.t)+')';
+ bSt.textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(bDemo?' (demo)':'');
+ bStat.innerHTML=`<tr><th>${tr('metric')}</th><th>${tr('value')}</th></tr>`+bStats().map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+ bDesc.innerHTML=`<tr><th>${tr('level')}</th><th>${tr('range2')}</th><th>${tr('meaning')}</th></tr>`+BC.map(x=>`<tr><td><span class="dot" style="background:${x.col}"></span>${tr(x.k)}</td><td>${brg(x)}%</td><td>${tr('d'+x.k)}</td></tr>`).join('');
+ mk('b_gauge',{type:'doughnut',data:{labels:BC.map(x=>tr(x.k)),datasets:[{data:[60,30,30,40,90],backgroundColor:BC.map(x=>x.col),borderWidth:2}]},plugins:[gaugePlugin],
+  options:{gv:+last.v.toFixed(1),gsuf:'%',gmax:250,ticks:[0,60,90,120,160,250],rotation:-90,circumference:180,cutout:'62%',layout:{padding:{bottom:44,top:14}},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12}},tooltip:{enabled:false}}}},box);
+ const am=bd.reduce((a,b)=>a+b.v,0)/bd.length,r1=v=>Math.round(v*10)/10;
+ mk('b_line',{type:'line',data:{labels:s.map(d=>fq(d.t)),datasets:[{label:tr('val'),data:s.map(d=>r1(d.v)),borderColor:'#2f5bea',backgroundColor:'rgba(47,91,234,.12)',fill:true,tension:.3,pointRadius:s.length>60?0:2,pointBackgroundColor:s.map(d=>bcls(d.v).col)},{label:tr('avg'),noNum:true,data:s.map(()=>r1(am)),borderColor:'#888',borderDash:[6,4],pointRadius:0}]},
+  options:{plugins:{legend:{display:true}},scales:{y:{ticks:pc},x:{ticks:{maxTicksLimit:8}}}}},box);
+ const l16=bd.slice(-16);
+ mk('b_bar',{type:'bar',data:{labels:l16.map(d=>fq(d.t)),datasets:[{label:tr('val'),data:l16.map(d=>r1(d.v)),backgroundColor:l16.map(d=>bcls(d.v).col)}]},options:{scales:{y:{ticks:pc},x:{ticks:{maxTicksLimit:8}}}}},box);
+ mk('b_pie',{type:'doughnut',data:{labels:BC.map(x=>tr(x.k)),datasets:[{label:tr('cnt'),data:BC.map(x=>s.filter(d=>bcls(d.v)===x).length),backgroundColor:BC.map(x=>x.col)}]},options:{plugins:{legend:{display:true,position:'bottom'}}}},box);
+ const yy={};bd.forEach(d=>{const k=new Date(d.t).getUTCFullYear();(yy[k]=yy[k]||[]).push(d.v)});const ks=Object.keys(yy).slice(-15),av=ks.map(k=>r1(yy[k].reduce((a,b)=>a+b,0)/yy[k].length));
+ mk('b_year',{type:'bar',data:{labels:ks,datasets:[{label:tr('avg'),data:av,backgroundColor:av.map(v=>bcls(v).col)}]},options:{indexAxis:'y',scales:{x:{ticks:pc}},layout:{padding:{right:28}}}},box);
+ mk('b_dual',{type:'line',data:{labels:s.map(d=>fq(d.t)),datasets:[{label:tr('mcap'),data:s.map(d=>r1(d.eq)),borderColor:'#c0392b',pointRadius:0,tension:.3},{label:tr('gdp'),data:s.map(d=>r1(d.gdp)),borderColor:'#2f5bea',pointRadius:0,tension:.3}]},options:{plugins:{legend:{display:true}},scales:{x:{ticks:{maxTicksLimit:8}}}}},box);
+ ['b_line','b_bar','b_pie','b_year','b_dual'].forEach((id,i)=>document.getElementById('h_'+id).textContent=tr(['ch1','bch2','ch3','bch4','bch5'][i]));
+}
+function xlB(){if(!bd.length)return;const wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(bd.slice().reverse().map(x=>({[tr('date')]:fq(x.t),[tr('val')]:+x.v.toFixed(2),[tr('mcap')]:+x.eq.toFixed(2),[tr('gdp')]:+x.gdp.toFixed(2),[tr('level')]:tr(bcls(x.v).k)}))),tr('sheet1'));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[tr('metric'),tr('value')],...bStats(),[],[tr('level'),tr('range2'),tr('meaning')],...BC.map(x=>[tr(x.k),brg(x)+'%',tr('d'+x.k)])]),tr('sheet2'));
+ XLSX.writeFile(wb,'buffett_indicator_'+new Date().toISOString().slice(0,10)+'.xlsx')}
+const $=i=>document.getElementById(i),COL=['#2e7d32','#7cb342','#f1c40f','#e67e22','#c0392b'];
+const CF={
+ vix:{p:'v',id:'VIXCLS',th:[12,20,30,40],w:[12,8,10,10,40],max:80,lags:[['yest',1],['w1',7],['m1',30],['y1',365]],ranges:[30,90,180,365],mult:1,rk:'range',r:90,barN:30,mf:0,d:[],demo:false},
+ gepu:{p:'g',id:'GEPUCURRENT',th:[100,150,250,350],w:[100,50,100,100,150],max:500,lags:[['m1',30],['y1',365],['y5',1825],['y10',3650]],ranges:[3,5,10,20],mult:365,rk:'rangeY',r:10,barN:24,mf:1,d:[],demo:false},
+ sahm:{p:'s',id:'SAHMREALTIME',th:[0.2,0.35,0.5,1],w:[0.2,0.15,0.15,0.5,1],max:2,lags:[['m1',30],['y1',365],['y5',1825],['y10',3650]],ranges:[3,5,10,20],mult:365,rk:'rangeY',r:10,barN:24,mf:1,dec:2,d:[],demo:false}};
+const lv=(c,v)=>{const i=c.th.findIndex(x=>v<x);return i<0?4:i},gl=(c,i)=>tr(c.p+(i+1)),gfd=(c,t)=>fd(t,c.mf?{day:undefined}:{}),r1=v=>+(+v).toFixed(window.DEC||1),
+ grg=(c,i)=>i===0?'< '+c.th[0]:i===4?c.th[3]+'+':c.th[i-1]+'–'+c.th[i];
+function genHTML(k){const c=CF[k],p=c.p;return `<div id="v_${k}" style="display:none"><div class="warn" id="${p}_warn"></div><div id="${p}_st" class="sub"></div>
+<div class="top"><div class="card"><h2 data-i="gauge"></h2><div class="ch" style="height:230px"><canvas id="${p}_gauge"></canvas></div><div class="tools"><label><input type="checkbox" onchange="tog('${p}_gauge',this.checked)"><span data-i="nums"></span></label><button onclick="png('${p}_gauge')" data-i="png"></button></div></div>
+<div class="card"><h2 data-i="now"></h2><div class="big"><b id="${p}_V"></b><span class="tag" id="${p}_C"></span></div><p id="${p}_D" style="margin:12px 0 0"></p></div></div>
+<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center"><h2 data-i="tbl"></h2><div class="bar"><span class="sub" data-i="${c.rk}"></span>
+<select onchange="CF.${k}.r=+this.value;render()">${c.ranges.map(x=>`<option value="${x}"${x===c.r?' selected':''}>${x}</option>`).join('')}</select><button class="pri" onclick="xlGen('${k}')" data-i="xl"></button></div></div>
+<div class="tw"><table id="${p}_stat"></table></div><h2 style="margin-top:18px" data-i="desc"></h2><div class="tw"><table id="${p}_desc"></table></div></div>
+<div class="grid" id="${p}_charts"></div><p class="sub" style="margin-top:18px" data-i="${p}src"></p></div>`}
+vB.insertAdjacentHTML('afterend',genHTML('vix')+genHTML('gepu')+genHTML('sahm'));
+function sample(k){let v=k==='vix'?18:k==='sahm'?.2:100,a=[],n=k==='vix'?1500:360,st=k==='vix'?864e5:30*864e5,t=Date.now()-n*st;
+ for(let i=0;i<n;i++){v=k==='vix'?Math.max(10,v+(18-v)*.05+(Math.random()-.5)*3+(Math.random()<.01?10:0)):k==='sahm'?Math.max(0,v+(.2-v)*.08+(Math.random()-.5)*.15+(Math.random()<.02?.4:0)):Math.max(50,v+(Math.random()-.45)*18);a.push({t:t+i*st,v:+v.toFixed(2)})}return a}
+async function loadGen(k){const c=CF[k];$(c.p+'_st').textContent=tr('loading');
+ try{const m=await csv(c.id);c.d=Object.keys(m).sort().map(x=>({t:Date.parse(x),v:m[x]}));if(c.d.length<10)throw 0;c.demo=false}catch(e){c.demo=true;c.d=sample(k)}
+ render()}
+function genStats(k,s){const c=CF[k];window.DEC=c.dec||1;const d=c.d,last=d[d.length-1],v=s.map(x=>x.v),n=v.length,all=d.map(x=>x.v),mean=v.reduce((a,b)=>a+b,0)/n,so=[...v].sort((a,b)=>a-b),
+ med=n%2?so[(n-1)/2]:(so[n/2-1]+so[n/2])/2,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/n),mx=s.reduce((a,b)=>b.v>=a.v?b:a),mn=s.reduce((a,b)=>b.v<a.v?b:a),am=all.reduce((a,b)=>a+b,0)/all.length,
+ row=(key,pt)=>pt?[tr(key),r1(pt.v)+' ('+gl(c,lv(c,pt.v))+') — '+gfd(c,pt.t)]:[tr(key),'-'];
+ return [row('now',last),...c.lags.map(([key,days])=>{let pt=null;for(let i=d.length-1;i>=0;i--)if(d[i].t<=last.t-days*864e5){pt=d[i];break}return row(key,pt)}),
+ [tr('avg'),r1(mean)],[tr('med'),r1(med)],[tr('sd'),sd.toFixed(2)],[tr('max'),r1(mx.v)+' — '+gfd(c,mx.t)],[tr('min'),r1(mn.v)+' — '+gfd(c,mn.t)],
+ [tr('pct'),(all.filter(x=>x<=last.v).length/all.length*100).toFixed(0)+'%'],[tr('dev'),(last.v-am).toFixed(c.dec||1)]]}
+function renderGen(k){const c=CF[k];window.DEC=c.dec||1;const p=c.p,d=c.d,w=$(p+'_warn');w.style.display=c.demo?'block':'none';w.textContent=tr('demo2');if(!d.length)return;
+ const last=d[d.length-1],i=lv(c,last.v),s=d.filter(x=>x.t>=last.t-c.r*c.mult*864e5),box=$(p+'_charts'),am=d.reduce((a,b)=>a+b.v,0)/d.length;
+ $(p+'_V').textContent=r1(last.v);$(p+'_C').textContent=gl(c,i);$(p+'_C').style.background=COL[i];$(p+'_D').textContent=tr('d'+p+(i+1))+' ('+gfd(c,last.t)+')';
+ $(p+'_st').textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(c.demo?' (demo)':'');
+ $(p+'_stat').innerHTML=`<tr><th>${tr('metric')}</th><th>${tr('value')}</th></tr>`+genStats(k,s).map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+ $(p+'_desc').innerHTML=`<tr><th>${tr('level')}</th><th>${tr('range2')}</th><th>${tr('meaning')}</th></tr>`+COL.map((col,j)=>`<tr><td><span class="dot" style="background:${col}"></span>${gl(c,j)}</td><td>${grg(c,j)}</td><td>${tr('d'+p+(j+1))}</td></tr>`).join('');
+ mk(p+'_gauge',{type:'doughnut',data:{labels:COL.map((x,j)=>gl(c,j)),datasets:[{data:c.w,backgroundColor:COL,borderWidth:2}]},plugins:[gaugePlugin],
+  options:{gv:r1(last.v),gmax:c.max,ticks:[0,...c.th,c.max],rotation:-90,circumference:180,cutout:'62%',layout:{padding:{bottom:44,top:14}},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12}},tooltip:{enabled:false}}}},box);
+ mk(p+'_line',{type:'line',data:{labels:s.map(x=>gfd(c,x.t)),datasets:[{label:tr('val'),data:s.map(x=>r1(x.v)),borderColor:'#2f5bea',backgroundColor:'rgba(47,91,234,.12)',fill:true,tension:.3,pointRadius:s.length>60?0:2,pointBackgroundColor:s.map(x=>COL[lv(c,x.v)])},{label:tr('avg'),noNum:true,data:s.map(()=>r1(am)),borderColor:'#888',borderDash:[6,4],pointRadius:0}]},
+  options:{plugins:{legend:{display:true}},scales:{x:{ticks:{maxTicksLimit:8}}}}},box);
+ const lb=d.slice(-c.barN);
+ mk(p+'_bar',{type:'bar',data:{labels:lb.map(x=>c.mf?gfd(c,x.t):fd(x.t,{year:undefined})),datasets:[{label:tr('val'),data:lb.map(x=>r1(x.v)),backgroundColor:lb.map(x=>COL[lv(c,x.v)])}]},options:{scales:{x:{ticks:{maxTicksLimit:10}}}}},box);
+ mk(p+'_pie',{type:'doughnut',data:{labels:COL.map((x,j)=>gl(c,j)),datasets:[{label:tr('cnt'),data:COL.map((x,j)=>s.filter(y=>lv(c,y.v)===j).length),backgroundColor:COL}]},options:{plugins:{legend:{display:true,position:'bottom'}}}},box);
+ const yy={};d.forEach(x=>{const y=new Date(x.t).getUTCFullYear();(yy[y]=yy[y]||[]).push(x.v)});const ks=Object.keys(yy).slice(-15),av=ks.map(y=>r1(yy[y].reduce((a,b)=>a+b,0)/yy[y].length));
+ mk(p+'_year',{type:'bar',data:{labels:ks,datasets:[{label:tr('avg'),data:av,backgroundColor:av.map(v=>COL[lv(c,v)])}]},options:{indexAxis:'y',layout:{padding:{right:28}}}},box);
+ [[p+'_line','ch1'],[p+'_bar','ch2g'],[p+'_pie','ch3'],[p+'_year','bch4']].forEach(a=>$('h_'+a[0]).textContent=tr(a[1]))}
+function xlGen(k){const c=CF[k];window.DEC=c.dec||1;if(!c.d.length)return;const d=c.d,last=d[d.length-1],s=d.filter(x=>x.t>=last.t-c.r*c.mult*864e5),wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(d.slice().reverse().map(x=>({[tr('date')]:gfd(c,x.t),[tr('val')]:r1(x.v),[tr('level')]:gl(c,lv(c,x.v))}))),tr('sheet1'));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[tr('metric'),tr('value')],...genStats(k,s),[],[tr('level'),tr('range2'),tr('meaning')],...COL.map((x,j)=>[gl(c,j),grg(c,j),tr('d'+c.p+(j+1))])]),tr('sheet2'));
+ XLSX.writeFile(wb,k+'_'+new Date().toISOString().slice(0,10)+'.xlsx')}
+function view(v){V=v;if(v==='b'&&!bd.length)loadB();if(CF[v]&&!CF[v].d.length)loadGen(v);render()}
+function refreshCur(){V==='fg'?load():V==='b'?loadB():loadGen(V)}
+function toggleLang(){L=L==='th'?'en':'th';render()}
+function xl(){if(!data.length)return;const wb=XLSX.utils.book_new();
+ const d=data.slice().reverse().map(x=>({[tr('date')]:fd(x.t),[tr('val')]:x.v,[tr('level')]:tr(cls(x.v).k)}));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(d),tr('sheet1'));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[tr('metric'),tr('value')],...stats(),[],[tr('level'),tr('range2'),tr('meaning')],...C.map(x=>[tr(x.k),x.lo+'-'+x.max,tr('d'+x.k)])]),tr('sheet2'));
+ XLSX.writeFile(wb,'fear_greed_'+new Date().toISOString().slice(0,10)+'.xlsx')}
+render();load();
+</script>
+</body>
+</html>
