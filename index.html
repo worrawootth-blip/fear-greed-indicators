@@ -51,6 +51,7 @@ button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
     <button class="pri" id="bRef" onclick="refreshCur()"></button>
     <label class="sub" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="auto" onchange="setAuto()"><span data-i="auto"></span></label>
     <button id="bLang" onclick="toggleLang()"></button>
+    <button id="bKey" onclick="setKey()" title="FRED API Key (free)">🔑 FRED Key</button>
   </div>
 </header>
 <div class="bar" style="margin-bottom:12px"><button id="tFG" onclick="view('fg')"></button><button id="tB" onclick="view('b')"></button><button id="tV" onclick="view('vix')"></button><button id="tG" onclick="view('gepu')"></button><button id="tS" onclick="view('sahm')"></button></div>
@@ -130,6 +131,7 @@ tabV:'VIX Index',tabG:'GEPU',vtitle:'VIX Index (ดัชนีความก�
 gtitle:'GEPU (ดัชนีความไม่แน่นอนด้านนโยบายเศรษฐกิจโลก)',gsub:'Global Economic Policy Uncertainty คำนวณจากข่าวและข้อมูลนโยบายของหลายประเทศ ยิ่งสูงยิ่งไม่แน่นอน',
 vsrc:'แหล่งข้อมูล: CBOE VIX (VIXCLS) ผ่าน FRED รายวัน เกณฑ์แบ่งระดับเป็นค่าโดยประมาณ ไม่ใช่คำแนะนำการลงทุน',
 gsrc:'แหล่งข้อมูล: Baker, Bloom & Davis, Global Economic Policy Uncertainty Index (GEPUCURRENT) ผ่าน FRED รายเดือน เกณฑ์แบ่งระดับเป็นค่าโดยประมาณ ไม่ใช่คำแนะนำการลงทุน',
+stale:'⚠ เชื่อมต่อแหล่งข้อมูลไม่ได้ในตอนนี้ จึงแสดงข้อมูลจริงที่บันทึกไว้ครั้งล่าสุดในเบราว์เซอร์ (อาจไม่ใช่ล่าสุด)',keyq:'ใส่ FRED API Key (ขอฟรีที่ fredaccount.stlouisfed.org/apikeys) เว้นว่างเพื่อลบคีย์',
 demo2:'⚠ ดึงข้อมูลจาก FRED ไม่ได้ จึงแสดงข้อมูลตัวอย่าง (ไม่ใช่ค่าจริง)',ch2g:'ค่าล่าสุด (แท่ง)',
 v1:'ต่ำมาก',v2:'ปกติ',v3:'เริ่มกังวล',v4:'หวาดกลัว',v5:'ตื่นตระหนก',
 dv1:'ตลาดนิ่งมาก นักลงทุนชะล่าใจ บางครั้งเป็นสัญญาณว่าระวังความเสี่ยงน้อยเกินไป',dv2:'ความผันผวนอยู่ในระดับปกติ ตลาดค่อนข้างสงบ',dv3:'นักลงทุนเริ่มกังวล ความผันผวนสูงกว่าปกติ',dv4:'ตลาดหวาดกลัวชัดเจน มักเกิดช่วงวิกฤตหรือแรงขายหนัก',dv5:'ตื่นตระหนกสุดขีด เช่นช่วงวิกฤตการเงินปี 2008 และโควิด-19 ปี 2020',
@@ -162,6 +164,7 @@ tabV:'VIX Index',tabG:'GEPU',vtitle:'VIX Index (Stock Market Fear Gauge)',vsub:'
 gtitle:'GEPU (Global Economic Policy Uncertainty Index)',gsub:'Built from news coverage and policy data across many countries. The higher it is, the more uncertain policy is',
 vsrc:'Source: CBOE VIX (VIXCLS) via FRED, daily. Level thresholds are approximate. Not investment advice.',
 gsrc:'Source: Baker, Bloom & Davis, Global Economic Policy Uncertainty Index (GEPUCURRENT) via FRED, monthly. Level thresholds are approximate. Not investment advice.',
+stale:'⚠ Could not reach any data source right now. Showing the last real data saved in this browser (may be out of date).',keyq:'Enter your FRED API key (free at fredaccount.stlouisfed.org/apikeys). Leave empty to remove it.',
 demo2:'⚠ Could not fetch data from FRED. Showing sample data (not real values).',ch2g:'Latest values (bar)',
 v1:'Very low',v2:'Normal',v3:'Worried',v4:'Fearful',v5:'Panic',
 dv1:'The market is very calm and investors are complacent, which can mean too little caution.',dv2:'Volatility is at a normal level and the market is fairly calm.',dv3:'Investors are getting worried, with volatility above normal.',dv4:'Clear fear in the market, typical of crises or heavy selling.',dv5:'Extreme panic, as in the 2008 financial crisis and the 2020 COVID-19 crash.',
@@ -240,24 +243,48 @@ async function load(){st.textContent=tr('loading');
 function setAuto(){clearInterval(timer);if(auto.checked)timer=setInterval(refreshCur,60000)}
 const BC=[{k:'b1',max:60,lo:0,col:'#2e7d32'},{k:'b2',max:90,lo:60,col:'#7cb342'},{k:'b3',max:120,lo:90,col:'#f1c40f'},{k:'b4',max:160,lo:120,col:'#e67e22'},{k:'b5',max:1e9,lo:160,col:'#c0392b'}];
 const bcls=v=>BC.find(c=>v<c.max),brg=x=>x.max>1e8?x.lo+'+':x.lo+'–'+x.max,fq=t=>{const d=new Date(t);return d.getUTCFullYear()+' Q'+(Math.floor(d.getUTCMonth()/3)+1)},f1=v=>v.toFixed(1)+'%';
-async function csv(id){const u='https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id+'&cosd=1995-01-01';let t;
- try{t=await(await fetch(u,{cache:'no-store'})).text()}catch(e){t=await(await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(u))).text()}
- const m={};t.trim().split('\n').slice(1).forEach(l=>{const[a,b]=l.split(',');if(b&&b.trim()!=='.'&&!isNaN(+b))m[a.trim()]=+b});return m}
-async function loadB(){bSt.textContent=tr('loading');
+const PROXIES=[u=>'https://corsproxy.io/?url='+encodeURIComponent(u),u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u),u=>'https://thingproxy.freeboard.io/fetch/'+u];
+let SRC={};
+async function tf(u,bin){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),15000);try{const r=await fetch(u,{cache:'no-store',signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return bin?await r.arrayBuffer():await r.text()}finally{clearTimeout(tm)}}
+async function getAny(u,bin,ok,tag){let err;for(const x of [u,...PROXIES.map(p=>p(u))]){try{const t=await tf(x,bin);if(!ok||ok(t)){SRC[tag||'x']=x===u?new URL(u).hostname:new URL(x).hostname+' → '+new URL(u).hostname;return t}}catch(e){err=e}}throw err||new Error('all sources failed')}
+const fk=()=>{try{return localStorage.getItem('fredKey')||''}catch(e){return ''}};
+function setKey(){const v=prompt(tr('keyq'),fk());if(v===null)return;try{v.trim()?localStorage.setItem('fredKey',v.trim()):localStorage.removeItem('fredKey')}catch(e){}refreshCur()}
+const cget=k=>{try{return JSON.parse(localStorage.getItem('c_'+k))}catch(e){return null}},cset=(k,v)=>{try{localStorage.setItem('c_'+k,JSON.stringify(v))}catch(e){}};
+async function csv(id){const m={},key=fk();
+ if(key){try{const j=JSON.parse(await tf('https://api.stlouisfed.org/fred/series/observations?series_id='+id+'&api_key='+encodeURIComponent(key)+'&file_type=json&observation_start=1995-01-01'));
+   j.observations.forEach(o=>{if(o.value!=='.'&&!isNaN(+o.value))m[o.date]=+o.value});if(Object.keys(m).length>4){SRC[id]='FRED API';return m}}catch(e){}}
+ const u='https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id+'&cosd=1995-01-01';
+ const t=await getAny(u,false,x=>/^\s*(DATE|observation_date)/i.test(x),id);
+ t.trim().split(/\r?\n/).slice(1).forEach(l=>{const[a,b]=l.split(',');if(b&&b.trim()!=='.'&&!isNaN(+b))m[a.trim()]=+b});if(Object.keys(m).length<5)throw new Error('empty');return m}
+async function altVix(){try{const t=await getAny('https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv',false,x=>/^\s*DATE/i.test(x),'vix');const o=[];
+  t.trim().split(/\r?\n/).slice(1).forEach(l=>{const a=l.split(','),m=a[0].match(/(\d+)\/(\d+)\/(\d+)/),v=+a[a.length-1];if(m&&v>0)o.push({t:Date.UTC(+m[3],m[1]-1,+m[2]),v:+v.toFixed(2)})});if(o.length>100)return o}catch(e){}
+ const j=JSON.parse(await getAny('https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=10y&interval=1d',false,x=>x.trim()[0]==='{','vix')),r=j.chart.result[0];
+ return r.timestamp.map((x,i)=>({t:x*1000,v:+(+r.indicators.quote[0].close[i]).toFixed(2)})).filter(d=>d.v>0)}
+async function altGepu(){const b=await getAny('https://policyuncertainty.com/media/Global_Policy_Uncertainty_Data.xlsx',true,x=>x.byteLength>5000,'gepu'),wb=XLSX.read(b,{type:'array'});
+ for(const n of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1}),hi=rows.findIndex(r=>r.some(x=>/GEPU_current/i.test(x)));if(hi<0)continue;
+  const ci=rows[hi].findIndex(x=>/GEPU_current/i.test(x)),o=[];rows.slice(hi+1).forEach(r=>{const y=+r[0],m=+r[1],v=+r[ci];if(y>1990&&m>=1&&m<=12&&v>0)o.push({t:Date.UTC(y,m-1,1),v:+v.toFixed(2)})});if(o.length>10)return o}
+ throw new Error('GEPU sheet not found')}
+async function altSahm(){const y=new Date().getFullYear(),j=JSON.parse(await getAny('https://api.bls.gov/publicAPI/v1/timeseries/data/LNS14000000?startyear='+(y-9)+'&endyear='+y,false,x=>x.trim()[0]==='{','sahm'));
+ const a=j.Results.series[0].data.filter(x=>/^M(0[1-9]|1[0-2])$/.test(x.period)).map(x=>({k:+x.year*12+ +x.period.slice(1)-1,v:+x.value})).sort((p,q)=>p.k-q.k),ma=[];
+ for(let i=2;i<a.length;i++)ma.push({k:a[i].k,v:(a[i].v+a[i-1].v+a[i-2].v)/3});const o=[];
+ for(let i=12;i<ma.length;i++){const mn=Math.min(...ma.slice(i-12,i).map(x=>x.v));o.push({t:Date.UTC(Math.floor(ma[i].k/12),ma[i].k%12,1),v:+(ma[i].v-mn).toFixed(2)})}
+ if(o.length<10)throw new Error('BLS empty');SRC.sahm='BLS (คำนวณเอง / computed)';return o}
+async function loadB(){bSt.textContent=tr('loading');window.bStale=false;
  try{const[e,g]=await Promise.all([csv('BOGZ1LM883164115Q'),csv('GDP')]);
-  bd=Object.keys(e).filter(k=>g[k]).sort().map(k=>({t:Date.parse(k),v:e[k]/1000/g[k]*100,eq:e[k]/1e6,gdp:g[k]/1e3}));if(bd.length<8)throw 0;bDemo=false}
- catch(x){bDemo=true;bd=[];const A={1996:105,1997:118,1998:130,1999:150,2000:150,2001:125,2002:95,2003:120,2004:125,2005:125,2006:130,2007:125,2008:75,2009:105,2010:115,2011:105,2012:120,2013:145,2014:150,2015:145,2016:155,2017:175,2018:155,2019:180,2020:205,2021:209,2022:165,2023:182,2024:210,2025:229,2026:238};
-  for(let y=1997;y<=2026;y++)for(let q=0;q<(y===2026?2:4);q++){const v=A[y-1]+(A[y]-A[y-1])*(q+1)/4,t=Date.UTC(y,q*3,1),gdp=7.7*Math.pow(32.6/7.7,(y+q/4-1997)/29.5);bd.push({t,v,eq:v*gdp/100,gdp})}}
+  bd=Object.keys(e).filter(k=>g[k]).sort().map(k=>({t:Date.parse(k),v:e[k]/1000/g[k]*100,eq:e[k]/1e6,gdp:g[k]/1e3}));if(bd.length<8)throw 0;bDemo=false;window.bSrc=SRC.BOGZ1LM883164115Q;cset('buffett',bd)}
+ catch(x){const c=cget('buffett');if(c&&c.length>8){bd=c;bDemo=false;window.bStale=true}else{
+  bDemo=true;bd=[];const A={1996:105,1997:118,1998:130,1999:150,2000:150,2001:125,2002:95,2003:120,2004:125,2005:125,2006:130,2007:125,2008:75,2009:105,2010:115,2011:105,2012:120,2013:145,2014:150,2015:145,2016:155,2017:175,2018:155,2019:180,2020:205,2021:209,2022:165,2023:182,2024:210,2025:229,2026:238};
+  for(let y=1997;y<=2026;y++)for(let q=0;q<(y===2026?2:4);q++){const v=A[y-1]+(A[y]-A[y-1])*(q+1)/4,t=Date.UTC(y,q*3,1),gdp=7.7*Math.pow(32.6/7.7,(y+q/4-1997)/29.5);bd.push({t,v,eq:v*gdp/100,gdp})}}}
  render()}
 function bStats(){const s=bd.slice(-bRange*4),v=s.map(d=>d.v),n=v.length,all=bd.map(d=>d.v),mean=v.reduce((a,b)=>a+b,0)/n,so=[...v].sort((a,b)=>a-b),
  med=n%2?so[(n-1)/2]:(so[n/2-1]+so[n/2])/2,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/n),mx=s.reduce((a,b)=>b.v>=a.v?b:a),mn=s.reduce((a,b)=>b.v<a.v?b:a),
  g=i=>bd[bd.length-1-i],row=(k,d)=>d?[tr(k),f1(d.v)+' ('+tr(bcls(d.v).k)+') — '+fq(d.t)]:[tr(k),'-'],cur=g(0).v,am=all.reduce((a,b)=>a+b,0)/all.length;
  return [row('lastQ',g(0)),row('q1',g(1)),row('y1',g(4)),row('y5',g(20)),row('y10',g(40)),[tr('avg'),f1(mean)],[tr('med'),f1(med)],[tr('sd'),sd.toFixed(2)],[tr('max'),f1(mx.v)+' — '+fq(mx.t)],[tr('min'),f1(mn.v)+' — '+fq(mn.t)],
  [tr('pct'),(all.filter(x=>x<=cur).length/all.length*100).toFixed(0)+'%'],[tr('dev'),(cur-am).toFixed(1)]]}
-function renderB(){bWarn.style.display=bDemo?'block':'none';bWarn.textContent=tr('bdemo');if(!bd.length)return;
+function renderB(){bWarn.style.display=(bDemo||window.bStale)?'block':'none';bWarn.textContent=tr(bDemo?'bdemo':'stale');if(!bd.length)return;
  const last=bd[bd.length-1],c=bcls(last.v),s=bd.slice(-bRange*4),box=document.getElementById('bCharts'),pc={callback:v=>v+'%'};
  bV.textContent=f1(last.v);bC.textContent=tr(c.k);bC.style.background=c.col;bD.textContent=tr('d'+c.k)+' ('+fq(last.t)+')';
- bSt.textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(bDemo?' (demo)':'');
+ bSt.textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(bDemo?' (demo)':'')+(window.bStale?' (cached)':'')+(window.bSrc?' · '+window.bSrc:'');
  bStat.innerHTML=`<tr><th>${tr('metric')}</th><th>${tr('value')}</th></tr>`+bStats().map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
  bDesc.innerHTML=`<tr><th>${tr('level')}</th><th>${tr('range2')}</th><th>${tr('meaning')}</th></tr>`+BC.map(x=>`<tr><td><span class="dot" style="background:${x.col}"></span>${tr(x.k)}</td><td>${brg(x)}%</td><td>${tr('d'+x.k)}</td></tr>`).join('');
  mk('b_gauge',{type:'doughnut',data:{labels:BC.map(x=>tr(x.k)),datasets:[{data:[60,30,30,40,90],backgroundColor:BC.map(x=>x.col),borderWidth:2}]},plugins:[gaugePlugin],
@@ -279,9 +306,9 @@ function xlB(){if(!bd.length)return;const wb=XLSX.utils.book_new();
  XLSX.writeFile(wb,'buffett_indicator_'+new Date().toISOString().slice(0,10)+'.xlsx')}
 const $=i=>document.getElementById(i),COL=['#2e7d32','#7cb342','#f1c40f','#e67e22','#c0392b'];
 const CF={
- vix:{p:'v',id:'VIXCLS',th:[12,20,30,40],w:[12,8,10,10,40],max:80,lags:[['yest',1],['w1',7],['m1',30],['y1',365]],ranges:[30,90,180,365],mult:1,rk:'range',r:90,barN:30,mf:0,d:[],demo:false},
- gepu:{p:'g',id:'GEPUCURRENT',th:[100,150,250,350],w:[100,50,100,100,150],max:500,lags:[['m1',30],['y1',365],['y5',1825],['y10',3650]],ranges:[3,5,10,20],mult:365,rk:'rangeY',r:10,barN:24,mf:1,d:[],demo:false},
- sahm:{p:'s',id:'SAHMREALTIME',th:[0.2,0.35,0.5,1],w:[0.2,0.15,0.15,0.5,1],max:2,lags:[['m1',30],['y1',365],['y5',1825],['y10',3650]],ranges:[3,5,10,20],mult:365,rk:'rangeY',r:10,barN:24,mf:1,dec:2,d:[],demo:false}};
+ vix:{p:'v',id:'VIXCLS',th:[12,20,30,40],w:[12,8,10,10,40],max:80,lags:[['yest',1],['w1',7],['m1',30],['y1',365]],ranges:[30,90,180,365],mult:1,rk:'range',r:90,barN:30,mf:0,d:[],demo:false,alt:altVix},
+ gepu:{p:'g',id:'GEPUCURRENT',th:[100,150,250,350],w:[100,50,100,100,150],max:500,lags:[['m1',30],['y1',365],['y5',1825],['y10',3650]],ranges:[3,5,10,20],mult:365,rk:'rangeY',r:10,barN:24,mf:1,d:[],demo:false,alt:altGepu},
+ sahm:{p:'s',id:'SAHMREALTIME',th:[0.2,0.35,0.5,1],w:[0.2,0.15,0.15,0.5,1],max:2,lags:[['m1',30],['y1',365],['y5',1825],['y10',3650]],ranges:[3,5,10,20],mult:365,rk:'rangeY',r:10,barN:24,mf:1,dec:2,d:[],demo:false,alt:altSahm}};
 const lv=(c,v)=>{const i=c.th.findIndex(x=>v<x);return i<0?4:i},gl=(c,i)=>tr(c.p+(i+1)),gfd=(c,t)=>fd(t,c.mf?{day:undefined}:{}),r1=v=>+(+v).toFixed(window.DEC||1),
  grg=(c,i)=>i===0?'< '+c.th[0]:i===4?c.th[3]+'+':c.th[i-1]+'–'+c.th[i];
 function genHTML(k){const c=CF[k],p=c.p;return `<div id="v_${k}" style="display:none"><div class="warn" id="${p}_warn"></div><div id="${p}_st" class="sub"></div>
@@ -294,8 +321,10 @@ function genHTML(k){const c=CF[k],p=c.p;return `<div id="v_${k}" style="display:
 vB.insertAdjacentHTML('afterend',genHTML('vix')+genHTML('gepu')+genHTML('sahm'));
 function sample(k){let v=k==='vix'?18:k==='sahm'?.2:100,a=[],n=k==='vix'?1500:360,st=k==='vix'?864e5:30*864e5,t=Date.now()-n*st;
  for(let i=0;i<n;i++){v=k==='vix'?Math.max(10,v+(18-v)*.05+(Math.random()-.5)*3+(Math.random()<.01?10:0)):k==='sahm'?Math.max(0,v+(.2-v)*.08+(Math.random()-.5)*.15+(Math.random()<.02?.4:0)):Math.max(50,v+(Math.random()-.45)*18);a.push({t:t+i*st,v:+v.toFixed(2)})}return a}
-async function loadGen(k){const c=CF[k];$(c.p+'_st').textContent=tr('loading');
- try{const m=await csv(c.id);c.d=Object.keys(m).sort().map(x=>({t:Date.parse(x),v:m[x]}));if(c.d.length<10)throw 0;c.demo=false}catch(e){c.demo=true;c.d=sample(k)}
+async function loadGen(k){const c=CF[k];$(c.p+'_st').textContent=tr('loading');c.stale=false;
+ const ok=d=>{if(!d||d.length<10)throw 0;c.d=d;c.demo=false;c.src=SRC[c.id]||SRC[k];cset(k,d.map(x=>[x.t,x.v]))};
+ try{const m=await csv(c.id);ok(Object.keys(m).sort().map(x=>({t:Date.parse(x),v:m[x]})))}
+ catch(e){try{ok(await c.alt())}catch(e2){const ca=cget(k);if(ca&&ca.length>=10){c.d=ca.map(x=>({t:x[0],v:x[1]}));c.demo=false;c.stale=true;c.src=''}else{c.demo=true;c.d=sample(k);c.src=''}}}
  render()}
 function genStats(k,s){const c=CF[k];window.DEC=c.dec||1;const d=c.d,last=d[d.length-1],v=s.map(x=>x.v),n=v.length,all=d.map(x=>x.v),mean=v.reduce((a,b)=>a+b,0)/n,so=[...v].sort((a,b)=>a-b),
  med=n%2?so[(n-1)/2]:(so[n/2-1]+so[n/2])/2,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/n),mx=s.reduce((a,b)=>b.v>=a.v?b:a),mn=s.reduce((a,b)=>b.v<a.v?b:a),am=all.reduce((a,b)=>a+b,0)/all.length,
@@ -303,10 +332,10 @@ function genStats(k,s){const c=CF[k];window.DEC=c.dec||1;const d=c.d,last=d[d.le
  return [row('now',last),...c.lags.map(([key,days])=>{let pt=null;for(let i=d.length-1;i>=0;i--)if(d[i].t<=last.t-days*864e5){pt=d[i];break}return row(key,pt)}),
  [tr('avg'),r1(mean)],[tr('med'),r1(med)],[tr('sd'),sd.toFixed(2)],[tr('max'),r1(mx.v)+' — '+gfd(c,mx.t)],[tr('min'),r1(mn.v)+' — '+gfd(c,mn.t)],
  [tr('pct'),(all.filter(x=>x<=last.v).length/all.length*100).toFixed(0)+'%'],[tr('dev'),(last.v-am).toFixed(c.dec||1)]]}
-function renderGen(k){const c=CF[k];window.DEC=c.dec||1;const p=c.p,d=c.d,w=$(p+'_warn');w.style.display=c.demo?'block':'none';w.textContent=tr('demo2');if(!d.length)return;
+function renderGen(k){const c=CF[k];window.DEC=c.dec||1;const p=c.p,d=c.d,w=$(p+'_warn');w.style.display=(c.demo||c.stale)?'block':'none';w.textContent=tr(c.demo?'demo2':'stale');if(!d.length)return;
  const last=d[d.length-1],i=lv(c,last.v),s=d.filter(x=>x.t>=last.t-c.r*c.mult*864e5),box=$(p+'_charts'),am=d.reduce((a,b)=>a+b.v,0)/d.length;
  $(p+'_V').textContent=r1(last.v);$(p+'_C').textContent=gl(c,i);$(p+'_C').style.background=COL[i];$(p+'_D').textContent=tr('d'+p+(i+1))+' ('+gfd(c,last.t)+')';
- $(p+'_st').textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(c.demo?' (demo)':'');
+ $(p+'_st').textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(c.demo?' (demo)':'')+(c.stale?' (cached)':'')+(c.src?' · '+c.src:'');
  $(p+'_stat').innerHTML=`<tr><th>${tr('metric')}</th><th>${tr('value')}</th></tr>`+genStats(k,s).map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
  $(p+'_desc').innerHTML=`<tr><th>${tr('level')}</th><th>${tr('range2')}</th><th>${tr('meaning')}</th></tr>`+COL.map((col,j)=>`<tr><td><span class="dot" style="background:${col}"></span>${gl(c,j)}</td><td>${grg(c,j)}</td><td>${tr('d'+p+(j+1))}</td></tr>`).join('');
  mk(p+'_gauge',{type:'doughnut',data:{labels:COL.map((x,j)=>gl(c,j)),datasets:[{data:c.w,backgroundColor:COL,borderWidth:2}]},plugins:[gaugePlugin],
