@@ -244,15 +244,21 @@ function setAuto(){clearInterval(timer);if(auto.checked)timer=setInterval(refres
 const BC=[{k:'b1',max:60,lo:0,col:'#2e7d32'},{k:'b2',max:90,lo:60,col:'#7cb342'},{k:'b3',max:120,lo:90,col:'#f1c40f'},{k:'b4',max:160,lo:120,col:'#e67e22'},{k:'b5',max:1e9,lo:160,col:'#c0392b'}];
 const bcls=v=>BC.find(c=>v<c.max),brg=x=>x.max>1e8?x.lo+'+':x.lo+'–'+x.max,fq=t=>{const d=new Date(t);return d.getUTCFullYear()+' Q'+(Math.floor(d.getUTCMonth()/3)+1)},f1=v=>v.toFixed(1)+'%';
 const PROXIES=[u=>'https://corsproxy.io/?url='+encodeURIComponent(u),u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u),u=>'https://thingproxy.freeboard.io/fetch/'+u];
-let SRC={};
+// ใส่ FRED API key ตรงนี้ได้ (ถ้าไฟล์เป็น public ใครก็เห็น) หรือเว้นว่างแล้วใช้ปุ่ม 🔑 แทน
+const FRED_KEY='';
+let SRC={},LOG=[];
+const logTxt=()=>LOG.length?'\n'+LOG.slice(-8).join('\n'):'';
 async function tf(u,bin){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),15000);try{const r=await fetch(u,{cache:'no-store',signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return bin?await r.arrayBuffer():await r.text()}finally{clearTimeout(tm)}}
-async function getAny(u,bin,ok,tag){let err;for(const x of [u,...PROXIES.map(p=>p(u))]){try{const t=await tf(x,bin);if(!ok||ok(t)){SRC[tag||'x']=x===u?new URL(u).hostname:new URL(x).hostname+' → '+new URL(u).hostname;return t}}catch(e){err=e}}throw err||new Error('all sources failed')}
-const fk=()=>{try{return localStorage.getItem('fredKey')||''}catch(e){return ''}};
+async function getAny(u,bin,ok,tag){let err;for(const x of [u,...PROXIES.map(p=>p(u))]){try{const t=await tf(x,bin);if(!ok||ok(t)){SRC[tag||'x']=x===u?new URL(u).hostname:new URL(x).hostname+' → '+new URL(u).hostname;return t}}catch(e){err=e;LOG.push(new URL(x).hostname+': '+(e.name==='AbortError'?'timeout':e.message))}}throw err||new Error('all sources failed')}
+const fk=()=>{let k='';try{k=localStorage.getItem('fredKey')||''}catch(e){}return (k||FRED_KEY).trim()};
 function setKey(){const v=prompt(tr('keyq'),fk());if(v===null)return;try{v.trim()?localStorage.setItem('fredKey',v.trim()):localStorage.removeItem('fredKey')}catch(e){}refreshCur()}
 const cget=k=>{try{return JSON.parse(localStorage.getItem('c_'+k))}catch(e){return null}},cset=(k,v)=>{try{localStorage.setItem('c_'+k,JSON.stringify(v))}catch(e){}};
 async function csv(id){const m={},key=fk();
- if(key){try{const j=JSON.parse(await tf('https://api.stlouisfed.org/fred/series/observations?series_id='+id+'&api_key='+encodeURIComponent(key)+'&file_type=json&observation_start=1995-01-01'));
-   j.observations.forEach(o=>{if(o.value!=='.'&&!isNaN(+o.value))m[o.date]=+o.value});if(Object.keys(m).length>4){SRC[id]='FRED API';return m}}catch(e){}}
+ try{const r=await fetch('data/'+id+'.json?h='+Math.floor(Date.now()/36e5),{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&j.data&&Object.keys(j.data).length>4){SRC[id]='GitHub data · '+String(j.updated||'').replace('T',' ').slice(0,16)+' UTC';return j.data}}}catch(e){}
+
+ if(key){if(!/^[a-z0-9]{32}$/.test(key))LOG.push('FRED key format looks wrong (expect 32 lowercase letters/digits)');
+  try{const j=JSON.parse(await getAny('https://api.stlouisfed.org/fred/series/observations?series_id='+id+'&api_key='+encodeURIComponent(key)+'&file_type=json&observation_start=1995-01-01',false,x=>x.includes('"observations"'),id+'_api'));
+   j.observations.forEach(o=>{if(o.value!=='.'&&!isNaN(+o.value))m[o.date]=+o.value});if(Object.keys(m).length>4){SRC[id]='FRED API · '+SRC[id+'_api'];return m}}catch(e){LOG.push('FRED API '+id+': '+e.message)}}
  const u='https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id+'&cosd=1995-01-01';
  const t=await getAny(u,false,x=>/^\s*(DATE|observation_date)/i.test(x),id);
  t.trim().split(/\r?\n/).slice(1).forEach(l=>{const[a,b]=l.split(',');if(b&&b.trim()!=='.'&&!isNaN(+b))m[a.trim()]=+b});if(Object.keys(m).length<5)throw new Error('empty');return m}
@@ -270,7 +276,7 @@ async function altSahm(){const y=new Date().getFullYear(),j=JSON.parse(await get
  for(let i=12;i<ma.length;i++){const mn=Math.min(...ma.slice(i-12,i).map(x=>x.v));o.push({t:Date.UTC(Math.floor(ma[i].k/12),ma[i].k%12,1),v:+(ma[i].v-mn).toFixed(2)})}
  if(o.length<10)throw new Error('BLS empty');SRC.sahm='BLS (คำนวณเอง / computed)';return o}
 async function loadB(){bSt.textContent=tr('loading');window.bStale=false;
- try{const[e,g]=await Promise.all([csv('BOGZ1LM883164115Q'),csv('GDP')]);
+ try{let e;try{e=await csv('BOGZ1LM883164115Q')}catch(x1){LOG.push('BOGZ1LM883164115Q: '+x1.message);e=await csv('NCBEILQ027S')}const g=await csv('GDP');
   bd=Object.keys(e).filter(k=>g[k]).sort().map(k=>({t:Date.parse(k),v:e[k]/1000/g[k]*100,eq:e[k]/1e6,gdp:g[k]/1e3}));if(bd.length<8)throw 0;bDemo=false;window.bSrc=SRC.BOGZ1LM883164115Q;cset('buffett',bd)}
  catch(x){const c=cget('buffett');if(c&&c.length>8){bd=c;bDemo=false;window.bStale=true}else{
   bDemo=true;bd=[];const A={1996:105,1997:118,1998:130,1999:150,2000:150,2001:125,2002:95,2003:120,2004:125,2005:125,2006:130,2007:125,2008:75,2009:105,2010:115,2011:105,2012:120,2013:145,2014:150,2015:145,2016:155,2017:175,2018:155,2019:180,2020:205,2021:209,2022:165,2023:182,2024:210,2025:229,2026:238};
@@ -281,7 +287,7 @@ function bStats(){const s=bd.slice(-bRange*4),v=s.map(d=>d.v),n=v.length,all=bd.
  g=i=>bd[bd.length-1-i],row=(k,d)=>d?[tr(k),f1(d.v)+' ('+tr(bcls(d.v).k)+') — '+fq(d.t)]:[tr(k),'-'],cur=g(0).v,am=all.reduce((a,b)=>a+b,0)/all.length;
  return [row('lastQ',g(0)),row('q1',g(1)),row('y1',g(4)),row('y5',g(20)),row('y10',g(40)),[tr('avg'),f1(mean)],[tr('med'),f1(med)],[tr('sd'),sd.toFixed(2)],[tr('max'),f1(mx.v)+' — '+fq(mx.t)],[tr('min'),f1(mn.v)+' — '+fq(mn.t)],
  [tr('pct'),(all.filter(x=>x<=cur).length/all.length*100).toFixed(0)+'%'],[tr('dev'),(cur-am).toFixed(1)]]}
-function renderB(){bWarn.style.display=(bDemo||window.bStale)?'block':'none';bWarn.textContent=tr(bDemo?'bdemo':'stale');if(!bd.length)return;
+function renderB(){bWarn.style.display=(bDemo||window.bStale)?'block':'none';bWarn.style.whiteSpace='pre-wrap';bWarn.textContent=tr(bDemo?'bdemo':'stale')+((bDemo||window.bStale)?logTxt():'');if(!bd.length)return;
  const last=bd[bd.length-1],c=bcls(last.v),s=bd.slice(-bRange*4),box=document.getElementById('bCharts'),pc={callback:v=>v+'%'};
  bV.textContent=f1(last.v);bC.textContent=tr(c.k);bC.style.background=c.col;bD.textContent=tr('d'+c.k)+' ('+fq(last.t)+')';
  bSt.textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(bDemo?' (demo)':'')+(window.bStale?' (cached)':'')+(window.bSrc?' · '+window.bSrc:'');
@@ -332,7 +338,7 @@ function genStats(k,s){const c=CF[k];window.DEC=c.dec||1;const d=c.d,last=d[d.le
  return [row('now',last),...c.lags.map(([key,days])=>{let pt=null;for(let i=d.length-1;i>=0;i--)if(d[i].t<=last.t-days*864e5){pt=d[i];break}return row(key,pt)}),
  [tr('avg'),r1(mean)],[tr('med'),r1(med)],[tr('sd'),sd.toFixed(2)],[tr('max'),r1(mx.v)+' — '+gfd(c,mx.t)],[tr('min'),r1(mn.v)+' — '+gfd(c,mn.t)],
  [tr('pct'),(all.filter(x=>x<=last.v).length/all.length*100).toFixed(0)+'%'],[tr('dev'),(last.v-am).toFixed(c.dec||1)]]}
-function renderGen(k){const c=CF[k];window.DEC=c.dec||1;const p=c.p,d=c.d,w=$(p+'_warn');w.style.display=(c.demo||c.stale)?'block':'none';w.textContent=tr(c.demo?'demo2':'stale');if(!d.length)return;
+function renderGen(k){const c=CF[k];window.DEC=c.dec||1;const p=c.p,d=c.d,w=$(p+'_warn');w.style.display=(c.demo||c.stale)?'block':'none';w.style.whiteSpace='pre-wrap';w.textContent=tr(c.demo?'demo2':'stale')+((c.demo||c.stale)?logTxt():'');if(!d.length)return;
  const last=d[d.length-1],i=lv(c,last.v),s=d.filter(x=>x.t>=last.t-c.r*c.mult*864e5),box=$(p+'_charts'),am=d.reduce((a,b)=>a+b.v,0)/d.length;
  $(p+'_V').textContent=r1(last.v);$(p+'_C').textContent=gl(c,i);$(p+'_C').style.background=COL[i];$(p+'_D').textContent=tr('d'+p+(i+1))+' ('+gfd(c,last.t)+')';
  $(p+'_st').textContent=tr('upd')+': '+new Date().toLocaleTimeString(L==='th'?'th-TH':'en-GB')+(c.demo?' (demo)':'')+(c.stale?' (cached)':'')+(c.src?' · '+c.src:'');
